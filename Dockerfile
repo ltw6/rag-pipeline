@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.13.18-slim-bookworm AS build
+FROM python:3.15.3-slim-bookworm AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 RUN python -m venv /opt/venv
@@ -11,7 +11,7 @@ RUN pip install ".[local-embeddings]"
 ENV FASTEMBED_CACHE_PATH=/opt/models
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
 
-FROM python:3.13.18-slim-bookworm
+FROM python:3.15.3-slim-bookworm
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     FASTEMBED_CACHE_PATH=/opt/models \
