@@ -1,0 +1,12 @@
+{"question": "How many days of annual leave do full-time employees get?", "expected_sources": ["leave-policy.md"], "expected_keywords": ["27 days"]}
+{"question": "How many unused holiday days can I carry over to next year?", "expected_sources": ["leave-policy.md"], "expected_keywords": ["5 unused days"]}
+{"question": "When do I need a doctor's fit note for sickness?", "expected_sources": ["leave-policy.md"], "expected_keywords": ["7 calendar days"]}
+{"question": "What is the nightly hotel limit in London?", "expected_sources": ["expenses-policy.md"], "expected_keywords": ["£180"]}
+{"question": "Can I book first class rail travel?", "expected_sources": ["expenses-policy.md"], "expected_keywords": ["3 hours"]}
+{"question": "Who needs to approve an expense claim over £1,000?", "expected_sources": ["expenses-policy.md"], "expected_keywords": ["finance director"]}
+{"question": "How quickly must I report a stolen laptop?", "expected_sources": ["security-policy.md"], "expected_keywords": ["1 hour"]}
+{"question": "Can I paste customer personal data into an external AI tool?", "expected_sources": ["security-policy.md"], "expected_keywords": ["Restricted"]}
+{"question": "How many approvals does a firmware safety change need?", "expected_sources": ["engineering-handbook.md"], "expected_keywords": ["two approvals"]}
+{"question": "What is the on-call weekly allowance?", "expected_sources": ["engineering-handbook.md"], "expected_keywords": ["£300"]}
+{"question": "When are production deploys frozen?", "expected_sources": ["engineering-handbook.md"], "expected_keywords": ["20 December"]}
+{"question": "How long is fully paid parental leave for secondary carers?", "expected_sources": ["leave-policy.md"], "expected_keywords": ["6 weeks"]}

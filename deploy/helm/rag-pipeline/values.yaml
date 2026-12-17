@@ -1,0 +1,50 @@
+image:
+  repository: rag-pipeline # CI overrides with <acr>.azurecr.io/rag-pipeline
+  tag: latest # CI overrides with the git SHA
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+# Kubernetes Secret holding ANTHROPIC_API_KEY. Created by the deploy workflow.
+existingSecret: rag-pipeline-secrets
+
+env:
+  RAG_EMBEDDING_PROVIDER: fastembed
+  RAG_ANTHROPIC_MODEL: claude-opus-5-5
+  RAG_ANTHROPIC_EFFORT: medium
+  RAG_TOP_K: "5"
+  RAG_COLLECTION: documents
+
+resources:
+  requests: { cpu: 250m, memory: 768Mi }
+  limits: { memory: 1536Mi }
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+nodeSelector:
+  workload: ai-apps
+
+service:
+  port: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  host: "" # empty = match any host (use the ingress public IP)
+  path: /rag(/|$)(.*)
+  tls: []
+
+# Seed the index with the sample documents after install/upgrade.
+seedSampleDocs: true
+
+qdrant:
+  image: qdrant/qdrant:v1.20.4-unprivileged
+  storage: 10Gi
+  storageClassName: managed-csi
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 2Gi }

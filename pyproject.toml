@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rag-pipeline"
+version = "0.1.0"
+description = "Production-style Retrieval-Augmented Generation pipeline: ingestion, chunking, embeddings, Qdrant vector search and grounded answers from Claude with citations."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+  "anthropic==2.21.0",
+  "fastapi==0.168.1",
+  "uvicorn[standard]==0.58.0",
+  "pydantic-settings==2.16.4",
+  "qdrant-client==1.20.1",
+  "pypdf==7.4.0",
+  "python-multipart==0.0.34",
+  "mcp==2.3.0",
+]
+
+[project.optional-dependencies]
+# Local ONNX embeddings (no API key, runs on CPU). Installed in the Docker image.
+local-embeddings = ["fastembed==0.10.0"]
+dev = ["pytest==9.2.0", "httpx==0.29.0", "ruff==0.17.7"]
+
+[project.scripts]
+rag = "rag_pipeline.cli:main"
+rag-mcp = "rag_pipeline.mcp_server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rag_pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]

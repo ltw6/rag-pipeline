@@ -1,0 +1,21 @@
+# Local stack: API + Qdrant.   docker compose up --build
+# Put ANTHROPIC_API_KEY in .env (see .env.example). Without it, set RAG_LLM_PROVIDER=none
+# to get extractive answers so the demo still works.
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.4
+    ports: ["6333:6333"]
+    volumes: ["qdrant-data:/qdrant/storage"]
+
+  api:
+    build: .
+    ports: ["8000:8000"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RAG_QDRANT_URL: http://qdrant:6333
+    depends_on: [qdrant]
+
+volumes:
+  qdrant-data:
