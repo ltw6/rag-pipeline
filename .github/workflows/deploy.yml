@@ -73,10 +73,13 @@ jobs:
       - name: Sync app secret
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Optional "key:tenant,key:tenant". Unset = the API runs open as a single tenant.
+          RAG_API_KEYS: ${{ secrets.RAG_API_KEYS }}
         run: |
           kubectl create secret generic "${APP_NAME}-secrets" \
             --namespace "${{ vars.K8S_NAMESPACE }}" \
             --from-literal=ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY}" \
+            --from-literal=RAG_API_KEYS="${RAG_API_KEYS}" \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Helm upgrade
@@ -88,9 +91,14 @@ jobs:
             --atomic --wait --timeout 10m
 
       - name: Smoke test
+        env:
+          RAG_API_KEYS: ${{ secrets.RAG_API_KEYS }}
         run: |
           kubectl -n "${{ vars.K8S_NAMESPACE }}" port-forward "svc/${APP_NAME}-api" 8080:80 &
           sleep 5
           curl -fsS http://localhost:8080/readyz
-          curl -fsS http://localhost:8080/search -H 'content-type: application/json' \
+          # With keys configured, authenticate as the first one; otherwise call unauthenticated.
+          AUTH=()
+          if [ -n "${RAG_API_KEYS}" ]; then AUTH=(-H "Authorization: Bearer ${RAG_API_KEYS%%:*}"); fi
+          curl -fsS http://localhost:8080/search "${AUTH[@]}" -H 'content-type: application/json' \
             -d '{"question": "How many days of annual leave?", "top_k": 1}'

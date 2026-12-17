@@ -21,7 +21,7 @@ spec:
       containers:
         - name: seed
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          command: ["rag", "ingest", "data/sample_docs"]
+          command: ["rag", "ingest", "data/sample_docs", "--tenant", {{ .Values.seedTenant | quote }}]
           securityContext: {{- include "rag.containerSecurityContext" . | nindent 12 }}
           env:
             - name: RAG_QDRANT_URL

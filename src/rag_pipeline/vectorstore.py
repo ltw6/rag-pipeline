@@ -5,13 +5,21 @@ Key ideas demonstrated here:
 - Payload indexes on `doc_id` / `source` make filtered search and deletes fast.
 - Point ids are deterministic UUIDs derived from chunk ids, so upserts are idempotent.
 - Re-ingesting a document first deletes its old chunks, so edits never leave stale vectors.
+- Multi-tenancy: one shared collection, with a `tenant` payload field (indexed as a Qdrant
+  tenant key). Every search, scroll and delete carries a tenant filter, and point ids include
+  the tenant, so two tenants uploading the same file name never collide or touch each other.
 """
 
 import uuid
 
 from qdrant_client import QdrantClient, models
 
+from .auth import DEFAULT_TENANT
 from .models import Chunk, RetrievedChunk
+
+
+def _tenant_condition(tenant: str) -> models.FieldCondition:
+    return models.FieldCondition(key="tenant", match=models.MatchValue(value=tenant))
 
 
 class QdrantStore:
@@ -37,6 +45,7 @@ class QdrantStore:
                     f"Collection {self.collection!r} has dimension {existing.size}, but the "
                     f"embedder produces {self.dimension}. Use a new collection name or re-index."
                 )
+            self._ensure_indexes()  # collections created before multi-tenancy lack `tenant`
             return
 
         self.client.create_collection(
@@ -48,22 +57,33 @@ class QdrantStore:
             # recall, more memory and slower indexing.
             hnsw_config=models.HnswConfigDiff(m=16, ef_construct=128),
         )
+        self._ensure_indexes()
+
+    def _ensure_indexes(self) -> None:
         for field in ("doc_id", "source"):
             self.client.create_payload_index(
                 self.collection, field_name=field, field_schema=models.PayloadSchemaType.KEYWORD
             )
+        self.client.create_payload_index(
+            self.collection,
+            field_name="tenant",
+            field_schema=models.KeywordIndexParams(
+                type=models.KeywordIndexType.KEYWORD, is_tenant=True
+            ),
+        )
 
     @staticmethod
-    def _point_id(chunk_id: str) -> str:
-        return str(uuid.uuid5(uuid.NAMESPACE_URL, chunk_id))
+    def _point_id(tenant: str, chunk_id: str) -> str:
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{tenant}:{chunk_id}"))
 
-    def delete_document(self, doc_id: str) -> None:
+    def delete_document(self, doc_id: str, tenant: str = DEFAULT_TENANT) -> None:
         self.client.delete(
             self.collection,
             points_selector=models.FilterSelector(
                 filter=models.Filter(
                     must=[
-                        models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id))
+                        _tenant_condition(tenant),
+                        models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id)),
                     ]
                 )
             ),
@@ -71,7 +91,9 @@ class QdrantStore:
 
     def upsert(self, chunks: list[Chunk], vectors: list[list[float]]) -> None:
         points = [
-            models.PointStruct(id=self._point_id(c.chunk_id), vector=v, payload=c.model_dump())
+            models.PointStruct(
+                id=self._point_id(c.tenant, c.chunk_id), vector=v, payload=c.model_dump()
+            )
             for c, v in zip(chunks, vectors, strict=True)
         ]
         self.client.upsert(self.collection, points=points, wait=True)
@@ -82,12 +104,12 @@ class QdrantStore:
         top_k: int,
         score_threshold: float = 0.0,
         sources: list[str] | None = None,
+        tenant: str = DEFAULT_TENANT,
     ) -> list[RetrievedChunk]:
-        query_filter = None
+        must = [_tenant_condition(tenant)]
         if sources:
-            query_filter = models.Filter(
-                must=[models.FieldCondition(key="source", match=models.MatchAny(any=sources))]
-            )
+            must.append(models.FieldCondition(key="source", match=models.MatchAny(any=sources)))
+        query_filter = models.Filter(must=must)
         response = self.client.query_points(
             self.collection,
             query=vector,
@@ -101,13 +123,17 @@ class QdrantStore:
             for p in response.points
         ]
 
-    def list_sources(self) -> dict[str, int]:
-        """Return {source: chunk_count}. Fine for demo-sized collections."""
+    def list_sources(self, tenant: str = DEFAULT_TENANT) -> dict[str, int]:
+        """Return {source: chunk_count} for one tenant. Fine for demo-sized collections."""
         counts: dict[str, int] = {}
         offset = None
         while True:
             points, offset = self.client.scroll(
-                self.collection, limit=256, offset=offset, with_payload=["source"]
+                self.collection,
+                limit=256,
+                offset=offset,
+                scroll_filter=models.Filter(must=[_tenant_condition(tenant)]),
+                with_payload=["source"],
             )
             for p in points:
                 src = p.payload["source"]

@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     embedding_provider: Literal["fastembed", "hash"] = "fastembed"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
 
+    # --- Access control ------------------------------------------------------
+    # "key:tenant,key:tenant". Empty = open single-tenant mode (demo only).
+    api_keys: str = ""
+    # Per-tenant limit on search and answer requests, per replica. 0 disables.
+    rate_limit_per_minute: int = 60
+    # Tenant that the MCP server reads from, and the bearer token required in HTTP mode.
+    mcp_tenant: str = "default"
+    mcp_token: str | None = None
+
     # --- Chunking ------------------------------------------------------------
     chunk_size: int = Field(800, description="Target chunk size in characters")
     chunk_overlap: int = Field(120, description="Characters shared between neighbouring chunks")

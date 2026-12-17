@@ -40,6 +40,8 @@ ingress:
 
 # Seed the index with the sample documents after install/upgrade.
 seedSampleDocs: true
+# Tenant that receives the sample documents. Map one API key to this tenant to query them.
+seedTenant: default
 
 qdrant:
   image: qdrant/qdrant:v1.20.4-unprivileged

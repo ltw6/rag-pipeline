@@ -7,14 +7,23 @@ an agent) can call.
 The server is deliberately read-only: it can search and answer, but not ingest or delete.
 Whoever can reach an MCP endpoint can call every tool on it, so write access belongs behind
 the authenticated REST API, not here.
+
+Each server process is bound to one tenant (`RAG_MCP_TENANT`) and only ever reads that tenant's
+documents. HTTP mode additionally requires a bearer token (`RAG_MCP_TOKEN`) and refuses to start
+on a non-local address without one.
 """
 
 import argparse
+import hmac
 from typing import Annotated
 
+import uvicorn
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
+from .auth import DEFAULT_TENANT
 from .config import get_settings
 from .models import Answer, RetrievedChunk
 from .pipeline import RAGPipeline
@@ -41,7 +50,29 @@ def format_sources(retrieved: list[RetrievedChunk]) -> str:
     )
 
 
-def build_server(pipeline: RAGPipeline) -> MCPServer:
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+class BearerTokenMiddleware(BaseHTTPMiddleware):
+    """Reject requests that do not carry the configured bearer credential."""
+
+    def __init__(self, app, secret: str):
+        super().__init__(app)
+        self._secret = secret.encode()
+
+    async def dispatch(self, request, call_next):
+        header = request.headers.get("authorization", "")
+        scheme, _, supplied = header.partition(" ")
+        if scheme.lower() != "bearer" or not hmac.compare_digest(supplied.encode(), self._secret):
+            return JSONResponse(
+                {"error": "invalid or missing bearer token"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return await call_next(request)
+
+
+def build_server(pipeline: RAGPipeline, tenant: str = DEFAULT_TENANT) -> MCPServer:
     server = MCPServer("rag-pipeline", instructions=INSTRUCTIONS)
 
     @server.tool()
@@ -53,7 +84,7 @@ def build_server(pipeline: RAGPipeline) -> MCPServer:
         ] = None,
     ) -> str:
         """Retrieve the passages most relevant to a question. No LLM call is made."""
-        return format_sources(pipeline.retrieve(question, top_k, sources))
+        return format_sources(pipeline.retrieve(question, top_k, sources, tenant))
 
     @server.tool()
     def ask_documents(
@@ -64,12 +95,12 @@ def build_server(pipeline: RAGPipeline) -> MCPServer:
         ] = None,
     ) -> Answer:
         """Answer a question using only the indexed documents, with citations."""
-        return pipeline.answer(question, top_k, sources)
+        return pipeline.answer(question, top_k, sources, tenant)
 
     @server.tool()
     def list_sources() -> dict[str, int]:
         """List indexed files and how many chunks each has."""
-        return pipeline.store.list_sources()
+        return pipeline.store.list_sources(tenant)
 
     return server
 
@@ -81,11 +112,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--port", type=int, default=8001)
     args = parser.parse_args(argv)
 
-    server = build_server(RAGPipeline.from_settings(get_settings()))
-    if args.http:
-        server.run("streamable-http", host=args.host, port=args.port)
-    else:
+    settings = get_settings()
+    if args.http and not settings.mcp_token and args.host not in LOCAL_HOSTS:
+        parser.error("--http on a non-local host requires RAG_MCP_TOKEN to be set")
+
+    server = build_server(RAGPipeline.from_settings(settings), settings.mcp_tenant)
+    if not args.http:
         server.run("stdio")
+        return
+
+    app = server.streamable_http_app(host=args.host)
+    if settings.mcp_token:
+        app.add_middleware(BearerTokenMiddleware, secret=settings.mcp_token)
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

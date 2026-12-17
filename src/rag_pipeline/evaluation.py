@@ -18,6 +18,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .auth import DEFAULT_TENANT
 from .pipeline import RAGPipeline
 
 
@@ -55,12 +56,14 @@ def load_cases(path: Path) -> list[EvalCase]:
     return [EvalCase(**json.loads(ln)) for ln in lines]
 
 
-def evaluate_retrieval(pipeline: RAGPipeline, cases: list[EvalCase], k: int = 5) -> EvalReport:
+def evaluate_retrieval(
+    pipeline: RAGPipeline, cases: list[EvalCase], k: int = 5, tenant: str = DEFAULT_TENANT
+) -> EvalReport:
     hits = rr_total = recall_total = kw_hits = 0.0
     failures = []
 
     for case in cases:
-        results = pipeline.retrieve(case.question, top_k=k)
+        results = pipeline.retrieve(case.question, top_k=k, tenant=tenant)
         ranked_sources = [r.chunk.source for r in results]
         expected = set(case.expected_sources)
 

@@ -24,6 +24,7 @@ class Chunk(BaseModel):
     position: int  # order of the chunk within its document
     section: str | None = None  # nearest Markdown heading, when known
     metadata: dict[str, Any] = Field(default_factory=dict)
+    tenant: str = "default"  # owner; every read, search and delete is filtered by it
 
 
 class RetrievedChunk(BaseModel):

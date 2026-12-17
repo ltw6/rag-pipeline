@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Iterator
 
+from .auth import DEFAULT_TENANT
 from .chunking import chunk_document, text_for_embedding
 from .config import Settings
 from .embeddings import Embedder, build_embedder
@@ -64,12 +65,15 @@ class RAGPipeline:
         )
 
     # ------------------------------------------------------------------ ingest
-    def ingest(self, doc: Document) -> IngestResult:
+    def ingest(self, doc: Document, tenant: str = DEFAULT_TENANT) -> IngestResult:
         start = time.perf_counter()
-        chunks = chunk_document(doc, self.chunk_size, self.chunk_overlap)
+        chunks = [
+            c.model_copy(update={"tenant": tenant})
+            for c in chunk_document(doc, self.chunk_size, self.chunk_overlap)
+        ]
         vectors = self.embedder.embed_documents([text_for_embedding(c) for c in chunks])
         # Replace, don't append: re-ingesting an edited file must not leave stale chunks.
-        self.store.delete_document(doc.doc_id)
+        self.store.delete_document(doc.doc_id, tenant)
         self.store.upsert(chunks, vectors)
         log.info(
             "ingested source=%s chunks=%d ms=%.0f",
@@ -81,16 +85,26 @@ class RAGPipeline:
 
     # ---------------------------------------------------------------- retrieve
     def retrieve(
-        self, question: str, top_k: int | None = None, sources: list[str] | None = None
+        self,
+        question: str,
+        top_k: int | None = None,
+        sources: list[str] | None = None,
+        tenant: str = DEFAULT_TENANT,
     ) -> list[RetrievedChunk]:
         vector = self.embedder.embed_query(question)
-        return self.store.search(vector, top_k or self.top_k, self.score_threshold, sources=sources)
+        return self.store.search(
+            vector, top_k or self.top_k, self.score_threshold, sources=sources, tenant=tenant
+        )
 
     # ------------------------------------------------------------------ answer
     def answer(
-        self, question: str, top_k: int | None = None, sources: list[str] | None = None
+        self,
+        question: str,
+        top_k: int | None = None,
+        sources: list[str] | None = None,
+        tenant: str = DEFAULT_TENANT,
     ) -> Answer:
-        retrieved = self.retrieve(question, top_k, sources)
+        retrieved = self.retrieve(question, top_k, sources, tenant)
         if not retrieved:
             return Answer(question=question, answer=NO_CONTEXT_ANSWER, citations=[], retrieved=[])
 
@@ -116,9 +130,13 @@ class RAGPipeline:
         )
 
     def stream_answer(
-        self, question: str, top_k: int | None = None, sources: list[str] | None = None
+        self,
+        question: str,
+        top_k: int | None = None,
+        sources: list[str] | None = None,
+        tenant: str = DEFAULT_TENANT,
     ) -> tuple[list[RetrievedChunk], Iterator[str]]:
-        retrieved = self.retrieve(question, top_k, sources)
+        retrieved = self.retrieve(question, top_k, sources, tenant)
         if not retrieved:
             return [], iter([NO_CONTEXT_ANSWER])
         return retrieved, self.generator.stream(question, retrieved)

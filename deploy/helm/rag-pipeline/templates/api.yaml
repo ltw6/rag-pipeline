@@ -48,6 +48,13 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.existingSecret }}
                   key: ANTHROPIC_API_KEY
+            # "key:tenant,key:tenant". Optional: without it the API runs open as one tenant.
+            - name: RAG_API_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: RAG_API_KEYS
+                  optional: true
           volumeMounts:
             - name: tmp
               mountPath: /tmp
