@@ -12,3 +12,8 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # onnxruntime (via fastembed) has no wheels for the newest Python minor releases, so the
+      # image would fail to build. Bump the Python minor deliberately, not automatically.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
